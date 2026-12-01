@@ -49,7 +49,7 @@ jobs:
 
       - name: Restore HF listing cache
         id: hf-cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: .cache/hf-listings
           key: hf-listings-${{ github.event.inputs.entity || 'all' }}-${{ github.run_id }}
@@ -70,7 +70,7 @@ jobs:
 
       - name: Save HF listing cache
         if: always()
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: .cache/hf-listings
           key: hf-listings-${{ github.event.inputs.entity || 'all' }}-${{ github.run_id }}
@@ -170,7 +170,7 @@ jobs:
       - run: pip install -r sync/requirements.txt
 
       - name: Restore HF listing cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: .cache/hf-listings
           key: hf-listings-${{ github.event.inputs.entity || 'all' }}-${{ github.run_id }}
