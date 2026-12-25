@@ -57,7 +57,10 @@ from pathlib import Path
 import numpy as np
 from scipy import sparse
 
-from sync.ids import TYPE_BITS
+# Wrappers run this file by path, which puts sync/ rather than the repository root on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from sync.ids import TYPE_BITS  # noqa: E402
 
 log = logging.getLogger("merge_csrs")
 

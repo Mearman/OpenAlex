@@ -5,6 +5,10 @@ OpenAlex numeric suffixes are unique only within one entity type, so a work and 
 
 from __future__ import annotations
 
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 np = pytest.importorskip("numpy")
@@ -86,3 +90,10 @@ def test_remap_seeds_picks_the_work_among_shared_numbers(tmp_path):
     remap_seeds.remap(str(seeds), str(tmp_path / "g.id_map.npy"), str(tmp_path / "out.csv"))
     assert (tmp_path / "out.csv").read_text().splitlines()[1] == "0,2,5,8"
     assert TYPE_BITS == 3
+
+
+@pytest.mark.parametrize("script", ["merge_csrs", "build_combined_csr", "remap_seeds"])
+def test_script_runs_by_path(script, tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    done = subprocess.run([sys.executable, str(root / "sync" / f"{script}.py"), "--help"], cwd=tmp_path, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
