@@ -19,12 +19,19 @@ Usage:
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import sys
+
 import argparse
 import csv
 
 import numpy as np
 
-from sync.ids import TYPE_CODES
+# Wrappers run this file by path, which puts sync/ rather than the repository root on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from sync.ids import TYPE_CODES  # noqa: E402
 
 
 def remap(seed_csv: str, id_map_path: str, output_csv: str) -> None:

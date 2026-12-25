@@ -29,7 +29,10 @@ from pathlib import Path
 import numpy as np
 from scipy import sparse
 
-from sync.ids import RELATIONSHIP_ENTITY_TYPES, tagged_sql
+# Wrappers run this file by path, which puts sync/ rather than the repository root on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from sync.ids import RELATIONSHIP_ENTITY_TYPES, tagged_sql  # noqa: E402
 
 try:
     import duckdb
