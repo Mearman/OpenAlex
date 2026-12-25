@@ -57,7 +57,22 @@ from pathlib import Path
 import numpy as np
 from scipy import sparse
 
+# Wrappers run this file by path, which puts sync/ rather than the repository root on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from sync.ids import TYPE_BITS  # noqa: E402
+
 log = logging.getLogger("merge_csrs")
+
+
+def _load_tags(csr_dir: Path, rel_type: str) -> np.ndarray:
+    """The relationship's node keys, ``(number << TYPE_BITS) | type_code``, in dense-index order."""
+    paths = [csr_dir / f"{rel_type}.id_map.npy", csr_dir / f"{rel_type}.node_types.npy"]
+    for path in paths:
+        if not path.exists():
+            raise FileNotFoundError(f"{path} not found; rebuild {rel_type} with sync.build_csr")
+    numbers, types = (np.load(str(path)) for path in paths)
+    return (numbers.astype(np.uint64) << TYPE_BITS) | types.astype(np.uint64)
 
 
 def _load_rel_csr(csr_dir: Path, rel_type: str) -> tuple[sparse.csr_matrix, np.ndarray]:
@@ -77,7 +92,7 @@ def _load_rel_csr(csr_dir: Path, rel_type: str) -> tuple[sparse.csr_matrix, np.n
     t0 = time.time()
     csr = sparse.load_npz(str(csr_path))
     csr = csr.tocsr()  # ensure canonical CSR
-    id_map = np.load(str(idmap_path))
+    id_map = _load_tags(csr_dir, rel_type)
     log.info(
         "  %s: shape=%s nnz=%d id_map=%s (%.1fs)",
         rel_type, csr.shape, csr.nnz, id_map.shape, time.time() - t0,
@@ -156,10 +171,7 @@ def merge_csrs(
     t0 = time.time()
     id_maps: dict[str, np.ndarray] = {}
     for rt in rel_types:
-        idmap_path = csr_dir / f"{rt}.id_map.npy"
-        if not idmap_path.exists():
-            raise FileNotFoundError(f"id_map not found for {rt}: {idmap_path}")
-        id_maps[rt] = np.load(str(idmap_path))
+        id_maps[rt] = _load_tags(csr_dir, rt)
         log.info("  %s id_map: %s", rt, id_maps[rt].shape)
 
     # Union of all sorted uint64 arrays. np.unique on the concatenation
@@ -227,7 +239,8 @@ def merge_csrs(
     if write_id_map:
         idmap_out = output_path.with_suffix(".id_map.npy")
         log.info("Writing global id_map to %s", idmap_out)
-        np.save(str(idmap_out), global_ids)
+        np.save(str(idmap_out), global_ids >> TYPE_BITS)
+        np.save(str(output_path.with_suffix(".node_types.npy")), (global_ids & ((1 << TYPE_BITS) - 1)).astype(np.uint8))
 
     log.info(
         "Done. Combined CSR: %d nodes, %d edges -> %s",

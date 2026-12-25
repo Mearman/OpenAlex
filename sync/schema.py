@@ -1601,9 +1601,10 @@ def _classify_field(
                             ))
 
                 # Also check for id-bearing sub-dicts (like author.id)
+                # Only when the item has no ``id`` of its own: a topic nests its subfield, and the topic is the target.
                 id_subdict: str | None = None
                 for sub_key, sub_val in first.items():
-                    if isinstance(sub_val, dict) and "id" in sub_val:
+                    if "id" not in first and isinstance(sub_val, dict) and "id" in sub_val:
                         id_subdict = sub_key
                         break
 

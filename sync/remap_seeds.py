@@ -19,16 +19,35 @@ Usage:
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import sys
+
 import argparse
 import csv
 
 import numpy as np
+
+# Wrappers run this file by path, which puts sync/ rather than the repository root on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from sync.ids import TYPE_CODES  # noqa: E402
 
 
 def remap(seed_csv: str, id_map_path: str, output_csv: str) -> None:
     # mmap: the id_map is multi-GB; searchsorted only needs sequential reads.
     id_map = np.load(id_map_path, mmap_mode="r")
     n = len(id_map)
+    types = np.load(id_map_path.removesuffix(".id_map.npy") + ".node_types.npy", mmap_mode="r")
+
+    def work_index(number: int) -> int | None:
+        """Seeds are works; other entity types may carry the same number."""
+        i = int(np.searchsorted(id_map, number))
+        while i < n and int(id_map[i]) == number:
+            if int(types[i]) == TYPE_CODES["work"]:
+                return i
+            i += 1
+        return None
 
     with open(seed_csv, newline="") as f:
         rows_in = list(csv.DictReader(f))
@@ -44,10 +63,9 @@ def remap(seed_csv: str, id_map_path: str, output_csv: str) -> None:
         except (KeyError, ValueError):
             missing += 1
             continue
-        ca = int(np.searchsorted(id_map, oa_a))
-        cb = int(np.searchsorted(id_map, oa_b))
-        # Presence check: the oa_id must actually be in this graph's id_map.
-        if ca >= n or int(id_map[ca]) != oa_a or cb >= n or int(id_map[cb]) != oa_b:
+        ca = work_index(oa_a)
+        cb = work_index(oa_b)
+        if ca is None or cb is None:
             missing += 1
             continue
         r["seed_a"] = str(ca)

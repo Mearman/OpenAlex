@@ -142,7 +142,7 @@
           "extra_cols": [
             "count"
           ],
-          "id_path": "subfield.id",
+          "id_path": "id",
           "json_key": "topics",
           "pattern": "nested_id_ref",
           "rel_name": "author_topics"
@@ -1720,7 +1720,7 @@
             "count",
             "score"
           ],
-          "id_path": "subfield.id",
+          "id_path": "id",
           "json_key": "topics",
           "pattern": "nested_id_ref",
           "rel_name": "institution_topics"
@@ -2799,7 +2799,7 @@
           "extra_cols": [
             "count"
           ],
-          "id_path": "subfield.id",
+          "id_path": "id",
           "json_key": "topics",
           "pattern": "nested_id_ref",
           "rel_name": "source_topics"
@@ -3701,7 +3701,7 @@
           "extra_cols": [
             "score"
           ],
-          "id_path": "subfield.id",
+          "id_path": "id",
           "json_key": "topics",
           "pattern": "nested_id_ref",
           "rel_name": "work_topics"
