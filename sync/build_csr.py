@@ -57,6 +57,7 @@ except ImportError:
     pq = None  # type: ignore[assignment]
 
 from sync.common import SNAPSHOT_DIR, rt_dir
+from sync.ids import RELATIONSHIP_ENTITY_TYPES, TYPE_BITS, tagged_sql
 
 log = logging.getLogger("sync.build_csr")
 
@@ -213,6 +214,7 @@ def _build_csr_duckdb(
     *,
     memory_limit: str | None = None,
     output_path: Path,
+    entity_types: tuple[str, str | None],
 ) -> tuple[sparse.csr_matrix, np.ndarray]:
     """Build a CSR matrix from parquet shards using DuckDB + pyarrow.
 
@@ -248,6 +250,9 @@ def _build_csr_duckdb(
     tmp_ids = output_path.with_suffix(".tmp_ids.parquet")
     tmp_edges = output_path.with_suffix(".tmp_edges.parquet")
 
+    src_tag = tagged_sql(src_col, entity_types[0])
+    tgt_tag = tagged_sql(tgt_col, entity_types[1])
+
     try:
         con = duckdb.connect(":memory:")
         try:
@@ -268,11 +273,11 @@ def _build_csr_duckdb(
                 CREATE TABLE ids AS
                 SELECT id, (row_number() OVER (ORDER BY id) - 1) AS idx
                 FROM (
-                    SELECT CAST("{src_col}" AS UBIGINT) AS id
+                    SELECT {src_tag} AS id
                     FROM read_parquet('{glob_pattern}')
                     WHERE "{src_col}" IS NOT NULL
                     UNION
-                    SELECT CAST("{tgt_col}" AS UBIGINT) AS id
+                    SELECT {tgt_tag} AS id
                     FROM read_parquet('{glob_pattern}')
                     WHERE "{tgt_col}" IS NOT NULL
                 )
@@ -297,8 +302,8 @@ def _build_csr_duckdb(
                     SELECT s.idx AS src_idx, t.idx AS tgt_idx
                     FROM (
                         SELECT DISTINCT
-                            CAST("{src_col}" AS UBIGINT) AS src,
-                            CAST("{tgt_col}" AS UBIGINT) AS tgt
+                            {src_tag} AS src,
+                            {tgt_tag} AS tgt
                         FROM read_parquet('{glob_pattern}')
                         WHERE "{src_col}" IS NOT NULL
                           AND "{tgt_col}" IS NOT NULL
@@ -424,7 +429,7 @@ def build_csr(
     # Idempotency check
     if not force and output_path.exists():
         existing = _load_provenance(output_path)
-        if existing and existing.get("input_fingerprint") == fingerprint:
+        if existing and existing.get("input_fingerprint") == fingerprint and output_path.with_suffix(".node_types.npy").exists():
             log.info(
                 "%s: up-to-date (%d shards, fingerprint %s), skipping",
                 rel_type, len(parquet_files), fingerprint,
@@ -449,6 +454,7 @@ def build_csr(
         parquet_files, src_col, tgt_col,
         memory_limit=memory_limit,
         output_path=output_path,
+        entity_types=RELATIONSHIP_ENTITY_TYPES[rel_type],
     )
 
     n_edges = csr.nnz
@@ -480,8 +486,10 @@ def build_csr(
     )
     try:
         os.close(fd2)
-        np.save(tmp_id, original_ids)
+        np.save(tmp_id, original_ids >> TYPE_BITS)
         os.replace(tmp_id, id_map_path)
+        np.save(tmp_id, (original_ids & ((1 << TYPE_BITS) - 1)).astype(np.uint8))
+        os.replace(tmp_id, output_path.with_suffix(".node_types.npy"))
     except BaseException:
         try:
             os.unlink(tmp_id)
@@ -639,6 +647,7 @@ def build_edge_list(
         dir=_output_dir, prefix=".tmp-edges-", suffix=".parquet"
     )
     os.close(fd)
+
     try:
         con = duckdb.connect(":memory:")
         try:

@@ -29,6 +29,8 @@ from pathlib import Path
 import numpy as np
 from scipy import sparse
 
+from sync.ids import RELATIONSHIP_ENTITY_TYPES, tagged_sql
+
 try:
     import duckdb
 except ImportError:
@@ -130,10 +132,10 @@ def build_combined_csr(
             id_unions = []
             for _rt, src_col, tgt_col, glob in rel_globs:
                 id_unions.append(f"""
-                    SELECT DISTINCT CAST("{src_col}" AS UBIGINT) AS id
+                    SELECT DISTINCT {tagged_sql(src_col, RELATIONSHIP_ENTITY_TYPES[_rt][0])} AS id
                     FROM read_parquet('{glob}') WHERE "{src_col}" IS NOT NULL
                     UNION ALL
-                    SELECT DISTINCT CAST("{tgt_col}" AS UBIGINT) AS id
+                    SELECT DISTINCT {tagged_sql(tgt_col, RELATIONSHIP_ENTITY_TYPES[_rt][1])} AS id
                     FROM read_parquet('{glob}') WHERE "{tgt_col}" IS NOT NULL
                 """)
             id_union_sql = "\n                    UNION ALL\n".join(id_unions)
@@ -155,8 +157,8 @@ def build_combined_csr(
             for _rt, src_col, tgt_col, glob in rel_globs:
                 edge_unions.append(f"""
                     SELECT DISTINCT
-                        CAST("{src_col}" AS UBIGINT) AS src,
-                        CAST("{tgt_col}" AS UBIGINT) AS tgt
+                        {tagged_sql(src_col, RELATIONSHIP_ENTITY_TYPES[_rt][0])} AS src,
+                        {tagged_sql(tgt_col, RELATIONSHIP_ENTITY_TYPES[_rt][1])} AS tgt
                     FROM read_parquet('{glob}')
                     WHERE "{src_col}" IS NOT NULL AND "{tgt_col}" IS NOT NULL
                 """)
