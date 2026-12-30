@@ -12,6 +12,7 @@ def test_work_topics_keep_the_topic_id_not_the_subfield_id():
     topic = {"id": "https://openalex.org/T13706", "score": 0.5, "subfield": {"id": "https://openalex.org/subfields/1408"}, "field": {"id": "https://openalex.org/fields/14"}}
     schema = probe_schema("works", {"id": "https://openalex.org/W1", "topics": [topic]})
     field = next(f for f in schema.fields if f.rel_name == "work_topics")
+    assert field.pattern == "id_ref"
     assert (field.id_path or "id") == "id"
 
 

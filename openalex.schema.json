@@ -144,7 +144,7 @@
           ],
           "id_path": "id",
           "json_key": "topics",
-          "pattern": "nested_id_ref",
+          "pattern": "id_ref",
           "rel_name": "author_topics"
         },
         {
@@ -1722,7 +1722,7 @@
           ],
           "id_path": "id",
           "json_key": "topics",
-          "pattern": "nested_id_ref",
+          "pattern": "id_ref",
           "rel_name": "institution_topics"
         },
         {
@@ -2801,7 +2801,7 @@
           ],
           "id_path": "id",
           "json_key": "topics",
-          "pattern": "nested_id_ref",
+          "pattern": "id_ref",
           "rel_name": "source_topics"
         },
         {
@@ -3703,7 +3703,7 @@
           ],
           "id_path": "id",
           "json_key": "topics",
-          "pattern": "nested_id_ref",
+          "pattern": "id_ref",
           "rel_name": "work_topics"
         },
         {
@@ -3736,5 +3736,5 @@
       "id_type": "int"
     }
   },
-  "version": 3
+  "version": 4
 }

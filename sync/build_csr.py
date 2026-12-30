@@ -488,11 +488,21 @@ def build_csr(
         os.close(fd2)
         np.save(tmp_id, original_ids >> TYPE_BITS)
         os.replace(tmp_id, id_map_path)
-        np.save(tmp_id, (original_ids & ((1 << TYPE_BITS) - 1)).astype(np.uint8))
-        os.replace(tmp_id, output_path.with_suffix(".node_types.npy"))
     except BaseException:
         try:
             os.unlink(tmp_id)
+        except OSError:
+            pass
+        raise
+
+    fd3, tmp_types = tempfile.mkstemp(dir=_output_dir, prefix=".tmp-types-", suffix=".npy")
+    try:
+        os.close(fd3)
+        np.save(tmp_types, (original_ids & ((1 << TYPE_BITS) - 1)).astype(np.uint8))
+        os.replace(tmp_types, output_path.with_suffix(".node_types.npy"))
+    except BaseException:
+        try:
+            os.unlink(tmp_types)
         except OSError:
             pass
         raise
@@ -647,7 +657,6 @@ def build_edge_list(
         dir=_output_dir, prefix=".tmp-edges-", suffix=".parquet"
     )
     os.close(fd)
-
     try:
         con = duckdb.connect(":memory:")
         try:

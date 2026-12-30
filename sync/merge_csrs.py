@@ -38,11 +38,13 @@ Usage:
 
 Inputs (per relationship type ``<rt>``):
     <csr_dir>/<rt>.npz          the CSR matrix
-    <csr_dir>/<rt>.id_map.npy   sorted uint64 OpenAlex IDs (dense -> original)
+    <csr_dir>/<rt>.id_map.npy   uint64 OpenAlex numbers (dense -> number)
+    <csr_dir>/<rt>.node_types.npy   uint8 entity type codes, parallel to id_map
 
 Output:
     <output>                    combined CSR (.npz)
     <output stem>.id_map.npy    global id map (optional, written alongside)
+    <output stem>.node_types.npy   global type codes, written with the id map
 """
 
 from __future__ import annotations
@@ -72,27 +74,26 @@ def _load_tags(csr_dir: Path, rel_type: str) -> np.ndarray:
         if not path.exists():
             raise FileNotFoundError(f"{path} not found; rebuild {rel_type} with sync.build_csr")
     numbers, types = (np.load(str(path)) for path in paths)
+    if numbers.shape != types.shape:
+        raise ValueError(f"{rel_type}: id_map shape {numbers.shape} != node_types shape {types.shape}; rebuild {rel_type} with sync.build_csr")
     return (numbers.astype(np.uint64) << TYPE_BITS) | types.astype(np.uint64)
 
 
 def _load_rel_csr(csr_dir: Path, rel_type: str) -> tuple[sparse.csr_matrix, np.ndarray]:
-    """Load a per-relationship CSR and its id_map.
+    """Load a per-relationship CSR and its node keys.
 
-    Returns (csr, id_map) where id_map is a sorted uint64 array:
-    id_map[dense_idx] == original OpenAlex ID, and the CSR's
+    Returns (csr, id_map) where id_map is a sorted uint64 array of tags built from ``<rt>.id_map.npy`` and ``<rt>.node_types.npy``:
+    id_map[dense_idx] == (OpenAlex number << TYPE_BITS) | type_code, and the CSR's
     indices/rows index into [0, len(id_map)).
     """
     csr_path = csr_dir / f"{rel_type}.npz"
-    idmap_path = csr_dir / f"{rel_type}.id_map.npy"
     if not csr_path.exists():
         raise FileNotFoundError(f"CSR not found: {csr_path}")
-    if not idmap_path.exists():
-        raise FileNotFoundError(f"id_map not found: {idmap_path}")
     log.info("Loading %s CSR from %s", rel_type, csr_path)
     t0 = time.time()
+    id_map = _load_tags(csr_dir, rel_type)
     csr = sparse.load_npz(str(csr_path))
     csr = csr.tocsr()  # ensure canonical CSR
-    id_map = _load_tags(csr_dir, rel_type)
     log.info(
         "  %s: shape=%s nnz=%d id_map=%s (%.1fs)",
         rel_type, csr.shape, csr.nnz, id_map.shape, time.time() - t0,
@@ -269,11 +270,11 @@ def main() -> None:
         default=os.environ.get("OPENALEX_CSR_DIR",
                                os.environ.get("OPENALEX_SNAPSHOT_DIR",
                                               "/scratch/SCWF00070/b.abs217/openalex-snapshot") + "/csr"),
-        help="Directory containing per-relationship <rt>.npz + <rt>.id_map.npy",
+        help="Directory containing per-relationship <rt>.npz + <rt>.id_map.npy (and .node_types.npy)",
     )
     parser.add_argument(
         "--no-id-map", action="store_true",
-        help="Do not write the global id_map alongside the output",
+        help="Do not write the global id_map and node_types alongside the output",
     )
     # Compatibility flags accepted from the build_combined_csr wrapper
     # but unused here: this script uses no DuckDB, so there is no temp
