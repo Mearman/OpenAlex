@@ -32,7 +32,7 @@ from scipy import sparse
 # Wrappers run this file by path, which puts sync/ rather than the repository root on sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sync.ids import RELATIONSHIP_ENTITY_TYPES, tagged_sql  # noqa: E402
+from sync.ids import TYPE_BITS, RELATIONSHIP_ENTITY_TYPES, tagged_sql  # noqa: E402
 
 try:
     import duckdb
@@ -76,6 +76,12 @@ _RELATIONSHIP_TYPES: dict[str, tuple[str, str]] = {
     "publisher_lineage": ("publisher_id", "lineage_id"),
     "funder_roles": ("funder_id", "role_entity_id"),
 }
+
+
+def _save_node_arrays(output_path: Path, tags: np.ndarray) -> None:
+    """Write ``<stem>.id_map.npy`` (numbers) and ``<stem>.node_types.npy`` (type codes) beside the CSR."""
+    np.save(str(output_path.with_suffix(".id_map.npy")), tags >> TYPE_BITS)
+    np.save(str(output_path.with_suffix(".node_types.npy")), (tags & ((1 << TYPE_BITS) - 1)).astype(np.uint8))
 
 
 def build_combined_csr(
@@ -185,6 +191,7 @@ def build_combined_csr(
             log.warning("No edges found, writing empty CSR")
             csr = sparse.csr_matrix((0, 0), dtype=np.float64)
             sparse.save_npz(str(output_path), csr)
+            _save_node_arrays(output_path, np.empty(0, dtype=np.uint64))
             return
 
         # Step 3: Read sorted unique IDs (the dense mapping).
@@ -248,6 +255,7 @@ def build_combined_csr(
         log.info("Saving combined CSR to %s (%d nodes, %d edges)...",
                  output_path, n_nodes, n_edges)
         sparse.save_npz(str(output_path), csr)
+        _save_node_arrays(output_path, original_ids)
         log.info("Done. Combined CSR: %d nodes, %d edges", n_nodes, n_edges)
 
     except BaseException:

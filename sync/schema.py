@@ -1603,10 +1603,8 @@ def _classify_field(
                 # Also check for id-bearing sub-dicts (like author.id)
                 # Only when the item has no ``id`` of its own: a topic nests its subfield, and the topic is the target.
                 id_subdict: str | None = None
-                for sub_key, sub_val in first.items():
-                    if "id" not in first and isinstance(sub_val, dict) and "id" in sub_val:
-                        id_subdict = sub_key
-                        break
+                if "id" not in first:
+                    id_subdict = next((k for k, v in first.items() if isinstance(v, dict) and "id" in v), None)
 
                 if nested or id_subdict:
                     pattern = "nested_id_ref"
@@ -1816,7 +1814,8 @@ def probe_schema_multi(
 # carry lists-of-scalars as native list columns. v3: field discovery merges all
 # sampled records into one structure-complete representative value per key, so
 # sparse fields (e.g. institution lineage) are no longer missed by chance.
-_SCHEMA_FILE_VERSION = 3
+# v4: a list item's own id wins over a nested object's id (topics are keyed by topic, not subfield).
+_SCHEMA_FILE_VERSION = 4
 _SCHEMA_FILE = Path(__file__).resolve().parent.parent / "openalex.schema.json"
 _PROBE_SAMPLE_SIZE = 100  # records sampled per file
 _PROBE_SAMPLE_FILES = 25  # files sampled, evenly spaced across the date range

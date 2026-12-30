@@ -6,9 +6,8 @@ indices (``seed_a``/``seed_b``) AND the original OpenAlex work IDs
 (``oa_id_a``/``oa_id_b``). To run any at-scale phase on Graph 2 or Graph 3,
 the seeds must be re-expressed in THAT graph's compact index space.
 
-Each graph's CSR ships an ``id_map.npy``: a sorted ``uint64`` array where
-``id_map[compact_index] == OpenAlex ID``. So the reverse map is a binary
-search: ``compact = searchsorted(id_map, oa_id)`` (with a presence check).
+Each graph's CSR ships an ``id_map.npy`` (sorted ``uint64`` OpenAlex numbers) and a parallel ``node_types.npy`` (type codes).
+Numbers are unique only within one type, so the reverse map is a binary search on the number followed by a match on the work type.
 
 Usage:
     python3 -m sync.remap_seeds \\
@@ -38,7 +37,12 @@ def remap(seed_csv: str, id_map_path: str, output_csv: str) -> None:
     # mmap: the id_map is multi-GB; searchsorted only needs sequential reads.
     id_map = np.load(id_map_path, mmap_mode="r")
     n = len(id_map)
-    types = np.load(id_map_path.removesuffix(".id_map.npy") + ".node_types.npy", mmap_mode="r")
+    types_path = Path(id_map_path.removesuffix(".id_map.npy") + ".node_types.npy")
+    if not types_path.exists():
+        raise FileNotFoundError(f"{types_path} not found; rebuild the graph with sync.build_csr and sync.merge_csrs")
+    types = np.load(types_path, mmap_mode="r")
+    if len(types) != n:
+        raise ValueError(f"{types_path} has {len(types)} entries but {id_map_path} has {n}; rebuild the graph")
 
     def work_index(number: int) -> int | None:
         """Seeds are works; other entity types may carry the same number."""
@@ -87,7 +91,7 @@ def remap(seed_csv: str, id_map_path: str, output_csv: str) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--seed-csv", required=True, help="seed-pairs-compact.csv (with oa_id_a/oa_id_b)")
-    p.add_argument("--id-map", required=True, help="graph <name>.id_map.npy (sorted uint64)")
+    p.add_argument("--id-map", required=True, help="graph <name>.id_map.npy (sorted uint64); <name>.node_types.npy must sit beside it")
     p.add_argument("--output", required=True, help="output seed-pairs-<graph>.csv")
     a = p.parse_args()
     remap(a.seed_csv, a.id_map, a.output)

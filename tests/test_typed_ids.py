@@ -17,9 +17,9 @@ pq = pytest.importorskip("pyarrow.parquet")
 sparse = pytest.importorskip("scipy.sparse")
 pytest.importorskip("duckdb")
 
-from sync import build_csr, merge_csrs, remap_seeds  # noqa: E402
+from sync import build_combined_csr, build_csr, merge_csrs, remap_seeds  # noqa: E402
 from sync.common import rt_dir  # noqa: E402
-from sync.ids import TEST_VECTORS, TYPE_BITS, TYPE_CODES, tag  # noqa: E402
+from sync.ids import TEST_VECTORS, TYPE_CODES, tag  # noqa: E402
 
 
 def _shard(parquet_dir, rel, columns):
@@ -82,14 +82,28 @@ def test_merge_refuses_a_per_relationship_csr_without_node_types(tmp_path):
 
 
 def test_remap_seeds_picks_the_work_among_shared_numbers(tmp_path):
-    work, author = TYPE_CODES["work"], TYPE_CODES["author"]
-    np.save(tmp_path / "g.id_map.npy", np.array([5, 5, 8], dtype=np.uint64))
-    np.save(tmp_path / "g.node_types.npy", np.array([work, author, work], dtype=np.uint8))
+    source, work, author = (TYPE_CODES[t] for t in ("source", "work", "author"))
+    assert source < work < author
+    np.save(tmp_path / "g.id_map.npy", np.array([5, 5, 5, 6, 8], dtype=np.uint64))
+    np.save(tmp_path / "g.node_types.npy", np.array([source, work, author, author, work], dtype=np.uint8))
     seeds = tmp_path / "seeds.csv"
-    seeds.write_text("seed_a,seed_b,oa_id_a,oa_id_b\n0,0,5,8\n")
+    seeds.write_text("seed_a,seed_b,oa_id_a,oa_id_b\n0,0,5,8\n0,0,6,8\n")
     remap_seeds.remap(str(seeds), str(tmp_path / "g.id_map.npy"), str(tmp_path / "out.csv"))
-    assert (tmp_path / "out.csv").read_text().splitlines()[1] == "0,2,5,8"
-    assert TYPE_BITS == 3
+    assert (tmp_path / "out.csv").read_text().splitlines()[1:] == ["1,4,5,8"]
+
+
+def test_combined_build_writes_numbers_and_types_beside_the_csr(tmp_path):
+    work, author = TYPE_CODES["work"], TYPE_CODES["author"]
+    _shard(tmp_path / "data", "work_referenced_works", {"work_id": [7], "referenced_work_id": [5]})
+    _shard(tmp_path / "data", "work_authorships", {"work_id": [7], "authorship_id": [5]})
+    out = tmp_path / "combined.npz"
+    build_combined_csr.build_combined_csr(["work_referenced_works", "work_authorships"], tmp_path / "data", out, memory_limit="1G", temp_dir=tmp_path / "tmp")
+    ids = np.load(out.with_suffix(".id_map.npy")).tolist()
+    types = np.load(out.with_suffix(".node_types.npy")).tolist()
+    nodes = list(zip(types, ids))
+    rows, cols = sparse.load_npz(out).nonzero()
+    assert nodes == [(work, 5), (author, 5), (work, 7)]
+    assert {(nodes[r], nodes[c]) for r, c in zip(rows, cols)} == {((work, 7), (work, 5)), ((work, 7), (author, 5))}
 
 
 @pytest.mark.parametrize("script", ["merge_csrs", "build_combined_csr", "remap_seeds"])
